@@ -220,26 +220,16 @@
         <div class="info-box">
             <div class="info-item">
                 <span class="info-label">상점 ID</span>
-                <span class="info-value" th:text="${request.mid}">CIC12345678</span>
+                <span class="info-value" th:text="${mid}">CIC12345678</span>
             </div>
-            <div class="info-item" th:if="${request.moid}">
+            <div class="info-item">
                 <span class="info-label">거래번호</span>
-                <span class="info-value" th:text="${request.moid}">240209123045AB12CD</span>
-            </div>
-            <div class="info-item" th:if="${request.phoneNo}">
-                <span class="info-label">휴대폰</span>
-                <span class="info-value" th:text="${request.phoneNo}">010-1234-5678</span>
+                <span class="info-value" th:text="${tradeId}">240209123045AB12CD</span>
             </div>
         </div>
         
-        <form id="authForm" th:action="@{/auth/process}" method="post">
-            <input type="hidden" name="mid" th:value="${request.mid}">
-            <input type="hidden" name="returnUrl" th:value="${request.returnUrl}">
-            <input type="hidden" name="reqSvcCd" th:value="${request.reqSvcCd}">
-            <input type="hidden" name="moid" th:value="${request.moid}">
-            <input type="hidden" name="state" th:value="${request.state}">
-            <input type="hidden" name="phoneNo" th:value="${request.phoneNo}">
-            <input type="hidden" name="birthDate" th:value="${request.birthDate}">
+        <form id="authForm" th:action="@{/ui/process}" method="post">
+            <input type="hidden" name="mTxid" th:value="${tradeId}">
             <input type="hidden" name="action" id="actionInput" value="">
             
             <div class="form-section">
@@ -280,6 +270,17 @@
                         <option value="본인확인 실패">본인확인 실패</option>
                         <option value="타임아웃">타임아웃</option>
                         <option value="시스템 오류">시스템 오류</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-section">
+                <div class="section-title">결과 조회 시나리오 (성공 선택시)</div>
+                <div class="form-group">
+                    <select name="scenario" id="scenario">
+                        <option value="NORMAL">정상</option>
+                        <option value="EXPIRED">조회 만료 (9300)</option>
+                        <option value="MAC_MISMATCH">무결성 값(mac) 불일치</option>
                     </select>
                 </div>
             </div>

@@ -191,15 +191,15 @@
             <div class="info-item">
                 <div class="info-icon">🌐</div>
                 <div class="info-content">
-                    <div class="info-label">인증 엔드포인트</div>
-                    <div class="info-value">http://localhost:9090/auth</div>
+                    <div class="info-label">인증 요청 엔드포인트 (form POST)</div>
+                    <div class="info-value">http://localhost:9091/ui/request</div>
                 </div>
             </div>
             <div class="info-item">
                 <div class="info-icon">🔑</div>
                 <div class="info-content">
                     <div class="info-label">테스트 MID</div>
-                    <div class="info-value">CIC12345678, CIC_TEST_001</div>
+                    <div class="info-value">CIC12345678 (apiKey 는 application.yml)</div>
                 </div>
             </div>
         </div>
@@ -212,7 +212,7 @@ Identity Providers → Add provider
 → KG 이니시스 간편인증
 
 <span class="code-comment"># 인증 페이지 URL 설정</span>
-<span class="code-url">http://localhost:9090/auth</span>
+<span class="code-url">http://localhost:9091/ui/request</span>
 
 <span class="code-comment"># 상점 ID (MID)</span>
 CIC12345678

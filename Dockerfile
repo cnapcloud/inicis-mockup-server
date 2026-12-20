@@ -36,8 +36,8 @@ RUN chown appuser:appuser app.jar
 # Switch to non-root user
 USER appuser
 
-# Expose port 9090 (configured in application.yml)
-EXPOSE 9090
+# Expose port 9091 (configured in application.yml)
+EXPOSE 9091
 
 # Run the application
 ENTRYPOINT ["java", "-jar", "app.jar"]

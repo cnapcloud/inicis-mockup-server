@@ -1,46 +1,36 @@
 # KG 이니시스 간편인증 Mock Server
 
-Keycloak 연동 테스트를 위한 KG 이니시스 간편인증 시뮬레이터입니다.
+Keycloak 연동 테스트를 위한 KG 이니시스 통합인증 시뮬레이터입니다.
+이니시스 통합인증 가이드(카드본인확인, 출금동의)의 공통 흐름을 따릅니다. 간편인증 전용 가이드는 확인하지 못해 파라미터 이름, 서명 순서, 암호화 방식은 가정값입니다.
 
 ## 기능
 
-- **인증 성공/실패 선택**: UI에서 성공 또는 실패를 선택하여 테스트
-- **테스트 사용자 제공**: 5명의 미리 정의된 테스트 사용자
-- **커스텀 입력**: 사용자 정보를 직접 입력하여 테스트
-- **상세 로깅**: 모든 요청과 응답을 콘솔에 로깅
-- **실제와 유사한 UI**: 실제 이니시스와 유사한 인증 화면
+- **실제와 같은 3단계 흐름**: 요청 form POST, 브라우저 리다이렉트로 결과 코드 전달, 서버 간 결과 조회
+- **요청 검증**: `authHash`, 등록 도메인, 거래번호 중복, URL 128바이트 제한
+- **결과 조회 1회 제한**: 재조회 시 9301
+- **결과 암호화**: 이름, 생년월일, 휴대폰번호, CI 를 SEED 로 암호화하고 `mac` 을 붙임
+- **실패 시나리오 선택**: 사용자 취소, 조회 만료(9300), `mac` 불일치
+- **테스트 사용자 제공**: 5명의 미리 정의된 테스트 사용자와 직접 입력
+- **같은 사람은 같은 CI**: 이름과 생년월일로 CI 를 만든다
 
 ## 실행 방법
 
-### 1. 로컬 실행
-
 ```bash
-# Maven 빌드
-mvn clean package
-
-# 실행
-java -jar target/inicis-mock-server-1.0.0.jar
-
-# 또는 Maven으로 직접 실행
+# Maven 으로 직접 실행
 mvn spring-boot:run
+
+# 또는 JAR
+mvn clean package
+java -jar target/inicis-mock-server-1.0.0.jar
 ```
 
-### 2. Docker 실행
-
 ```bash
-# Docker 이미지 빌드
+# Docker
 docker build -t inicis-mock-server .
-
-# 컨테이너 실행
-docker run -p 9090:9090 inicis-mock-server
+docker run -p 9091:9091 inicis-mock-server
 ```
 
-### 3. 서버 확인
-
-```bash
-# 브라우저에서 접속
-http://localhost:9090
-```
+브라우저에서 `http://localhost:9091` 로 접속하면 안내 페이지가 열립니다.
 
 ## 설정
 
@@ -48,70 +38,114 @@ http://localhost:9090
 
 ```yaml
 server:
-  port: 9090  # Mock Server 포트
+  port: ${SERVER_PORT:9091}
 
 inicis:
   mock:
-    # 유효한 MID 목록 (설정하지 않으면 모든 MID 허용)
-    valid-mids:
-      - CIC12345678
-      - CIC_TEST_001
-    
-    # 자동 성공 모드 (true: 항상 성공, false: 수동 선택)
+    # 가맹점 목록. 요청의 authHash 검증에 apiKey 를 쓴다
+    merchants:
+      - mid: CIC12345678
+        api-key: mock-api-key
+    # successUrl/failUrl 호스트가 이 목록에 있어야 한다
+    registered-domains:
+      - localhost
+    # 결과 필드 SEED 암호화 키/IV (각 16바이트). Keycloak IdP 설정의 seedKey, seedIv 와 같아야 한다
+    seed-key: mockseedkey00001
+    seed-iv: mockseediv000001
+    # 인증 완료 후 결과를 조회할 수 있는 시간(초)
+    result-ttl-seconds: 300
+    # 결과 조회 URL(authReqUrl)의 기준 주소. Keycloak 서버(컨테이너)가 접근할 수 있는 주소
+    lookup-base-url: ${MOCK_LOOKUP_BASE_URL:http://host.docker.internal:9091}
+    # 자동 성공 모드 (false면 인증 화면에서 성공/실패 선택)
     auto-success: false
-    
-    # 인증 지연 시간 (밀리초, 실제 환경 시뮬레이션)
+    # 인증 지연 시간 (밀리초)
     auth-delay-ms: 2000
 ```
 
+Keycloak 이 Docker 컨테이너이고 이 서버가 호스트에서 실행되는 경우 `lookup-base-url` 의 `host.docker.internal` 이 컨테이너에서 해석되어야 합니다. keycloak-extension-spi 의 `docker/compose.yaml` 이 `extra_hosts` 로 연결합니다.
+
 ## Keycloak 연동 설정
 
-### 1. Keycloak Admin Console 설정
-
-```
-Identity Providers → Add provider 
-→ KG 이니시스 간편인증 선택
-```
-
-### 2. Provider 설정
+Identity Providers 에서 `KG INICIS` provider 를 추가하고 아래 값을 입력합니다.
 
 | 항목 | 값 |
 |-----|-----|
-| Alias | `inicis` |
-| 인증 페이지 URL | `http://localhost:9090/auth` |
-| 상점 ID (MID) | `CIC12345678` |
-| API Key | `any-value` (Mock Server는 검증하지 않음) |
-
-### 3. Redirect URI 확인
-
-Keycloak이 자동으로 생성하는 Redirect URI:
-```
-http://localhost:8080/realms/{realm-name}/broker/inicis/endpoint
-```
+| Alias | `kg-inicis` |
+| Environment | `MOCK` |
+| Merchant ID (MID) | `CIC12345678` |
+| API Key | `mock-api-key` |
+| SEED Key | `mockseedkey00001` |
+| SEED IV | `mockseediv000001` |
+| Authentication Request URL | `http://localhost:9091/ui/request` |
+| Allowed Lookup Hosts | `host.docker.internal:9091` |
+| Allow Phone Fallback | CI 가 아직 없는 기존 회원을 첫 연동할 때만 `true` |
 
 ## API 엔드포인트
 
-### GET /auth
+### POST /ui/request
 
-Keycloak에서 리다이렉트되는 인증 요청 엔드포인트
+브라우저가 Keycloak 이 돌려준 자동 제출 form 으로 호출하는 인증 요청 엔드포인트입니다. 검증을 통과하면 인증 화면을 보여줍니다.
 
-**요청 파라미터:**
-- `mid` (필수): 상점 ID
-- `returnUrl` (필수): 콜백 URL
-- `reqSvcCd` (필수): 서비스 코드 (01: 간편인증)
-- `moid` (선택): 거래 고유번호
-- `state` (선택): CSRF 방지 토큰
-- `phoneNo` (선택): 휴대폰 번호
-- `birthDate` (선택): 생년월일
+| 파라미터 | 설명 |
+|---------|------|
+| `MID` | 상점 ID |
+| `mTxid` | 가맹점 거래번호 (20바이트 이하, 요청마다 유일) |
+| `timestamp` | `yyyyMMddHHmmss` |
+| `successUrl`, `failUrl` | 결과를 받을 URL (각 128바이트 이하, 호스트는 등록 도메인) |
+| `flgFixedUser` | `N` |
+| `authHash` | `SHA-256(MID + mTxid + timestamp + apiKey)` 소문자 hex |
 
-**예시:**
+오류 코드: 9002 필수 값 누락 또는 길이 초과, 9001 알 수 없는 상점, 9302 `authHash` 불일치, 9005 등록되지 않은 도메인, 9011 거래번호 중복.
+
+### POST /ui/process
+
+인증 화면에서 성공 또는 실패를 선택하면 호출됩니다. 브라우저를 `successUrl`/`failUrl` 로 리다이렉트하며 사용자 정보는 전달하지 않습니다.
+
 ```
-http://localhost:9090/auth?mid=CIC12345678&returnUrl=http://localhost:8080/realms/master/broker/inicis/endpoint&reqSvcCd=01&moid=240209123045AB12CD&state=xyz789
+successUrl&resultCode=0000&resultMsg=OK&authReqUrl={lookup-base-url}/api/result&txid={이니시스 거래 ID}
+failUrl&resultCode=9100&resultMsg=사용자 인증 취소
 ```
 
-### POST /auth/process
+### POST /api/result
 
-인증 처리 엔드포인트 (UI에서 성공/실패 선택 시 호출)
+가맹점 서버가 `authReqUrl` 로 호출하는 결과 조회 API 입니다. JSON 으로 요청합니다.
+
+```json
+{ "MID": "CIC12345678", "txid": "TX..." }
+```
+
+성공 응답:
+
+```json
+{
+  "resultCode": "0000", "resultMsg": "OK",
+  "txid": "TX...", "mTxid": "{가맹점 거래번호}", "signdate": "yyyyMMddHHmmss",
+  "userNm": "{SEED}", "userBirthday": "{SEED}", "phoneNum": "{SEED}", "userCi": "{SEED}",
+  "mac": "SHA-256(MID + signdate + userCi(암호문) + mTxid + txid)"
+}
+```
+
+| 코드 | 의미 |
+|------|------|
+| 0000 | 정상 |
+| 9002 | 필수 값 누락 |
+| 9300 | 인증 기록 없음 또는 만료 |
+| 9301 | 결과 조회는 1회만 가능 |
+| 9302 | MID 불일치 |
+
+SEED 는 CBC, PKCS7 패딩, Base64, 평문 EUC-KR 입니다.
+
+## 인증 플로우
+
+```
+1. Keycloak 로그인 페이지에서 "간편인증" 클릭
+2. Keycloak 이 거래번호를 만들고 자동 제출 form 을 반환
+3. 브라우저가 POST /ui/request 로 인증 요청
+4. 인증 화면에서 사용자 선택, 결과 조회 시나리오 선택 후 성공/실패
+5. 브라우저가 Keycloak 의 result 엔드포인트로 이동 (결과 코드, authReqUrl, txid 만 전달)
+6. Keycloak 서버가 authReqUrl 로 서버 간 결과 조회 (POST /api/result)
+7. Keycloak 이 mac, 거래번호를 검증하고 복호화한 CI 로 회원 매칭 후 로그인
+```
 
 ## 테스트 사용자 목록
 
@@ -123,129 +157,48 @@ http://localhost:9090/auth?mid=CIC12345678&returnUrl=http://localhost:8080/realm
 | 박민수 | 19881212 | 01099998888 |
 | 정수진 | 19920707 | 01011112222 |
 
-## 인증 플로우
-
-```
-1. Keycloak 로그인 페이지 → "KG 이니시스 간편인증" 클릭
-
-2. Mock Server로 리다이렉트 (GET /auth)
-   - MID, returnUrl, moid 등 파라미터 전달
-
-3. Mock Server 인증 화면 표시
-   - 테스트 사용자 선택 또는 직접 입력
-   - 성공/실패 버튼 선택
-
-4. POST /auth/process
-   - 선택한 결과에 따라 응답 생성
-
-5. Keycloak Callback URL로 리다이렉트
-   - resultCode, CI, name, birthDate 등 파라미터 포함
-
-6. Keycloak에서 사용자 매핑 및 세션 생성
-
-7. 로그인 완료
-```
-
-## 응답 형식
-
-### 성공 응답
-
-```
-returnUrl?resultCode=0000
-  &resultMsg=인증 성공
-  &CI={생성된 CI}
-  &name=홍길동
-  &birthDate=19900101
-  &gender=1
-  &mobileCo=SKT
-  &mobileNo=01012345678
-  &moid=240209123045AB12CD
-  &state=xyz789
-```
-
-### 실패 응답
-
-```
-returnUrl?resultCode=9999
-  &resultMsg=사용자 인증 취소
-  &moid=240209123045AB12CD
-  &state=xyz789
-```
+화면에서 이름, 생년월일, 휴대폰 번호를 직접 입력할 수도 있습니다. 이름과 생년월일이 같으면 CI 도 같습니다.
 
 ## 테스트 시나리오
 
-### 1. 정상 인증 테스트
-
-1. Keycloak 로그인 페이지에서 "KG 이니시스 간편인증" 클릭
-2. Mock Server에서 테스트 사용자 선택 (예: 홍길동)
-3. "인증 성공" 버튼 클릭
-4. Keycloak으로 돌아가서 로그인 완료 확인
-
-### 2. 인증 실패 테스트
-
-1. Keycloak 로그인 페이지에서 "KG 이니시스 간편인증" 클릭
-2. Mock Server에서 실패 사유 선택
-3. "인증 실패" 버튼 클릭
-4. Keycloak에서 에러 메시지 확인
-
-### 3. 재인증 테스트
-
-1. 이미 로그인한 상태에서 재인증 시도
-2. 기존 사용자 정보가 자동으로 전달되는지 확인
-3. 동일한 CI로 매핑되는지 확인
-
-### 4. 커스텀 사용자 테스트
-
-1. "직접 입력" 섹션에서 임의의 정보 입력
-2. "인증 성공" 클릭
-3. 입력한 정보가 Keycloak에 올바르게 매핑되는지 확인
+| 시나리오 | 방법 | Keycloak 기대 결과 |
+|---------|------|-------------------|
+| 정상 인증 | 사용자 선택 후 인증 성공 | 로그인 또는 계정 연동 화면 |
+| 인증 취소 | 인증 실패 선택 | 본인인증 실패 메시지 |
+| 조회 만료 | 시나리오 "조회 만료" 선택 후 성공 | 결과 확인 실패 메시지 |
+| mac 불일치 | 시나리오 "무결성 값(mac) 불일치" 선택 후 성공 | 결과 확인 실패 메시지 |
+| 미가입 사용자 | 가입되지 않은 이름과 번호로 성공 | 등록되지 않은 사용자 메시지 |
+| 결과 재사용 | 성공 후 같은 result URL 재호출 | 400 |
 
 ## 로그 확인
 
-Mock Server는 모든 요청과 응답을 상세하게 로깅합니다:
+모든 요청을 콘솔에 로깅합니다. 사용자 이름, 생년월일, 전화번호, CI 는 로그에 남기지 않습니다.
 
 ```
-========================================
-Inicis Mock Auth Request Received
-MID: CIC12345678
-returnUrl: http://localhost:8080/realms/master/broker/inicis/endpoint
-reqSvcCd: 01
-moid: 240209123045AB12CD
-state: xyz789
-phoneNo: null
-birthDate: null
-========================================
-
-Processing auth - action: success, name: 홍길동
-
-Generating SUCCESS response - CI: a1b2c3d4..., name: 홍길동
-
-Redirecting to callback URL: http://localhost:8080/realms/master/broker/inicis/endpoint?resultCode=0000&...
+Auth request received. mid=CIC12345678, tradeId=Roj17l2lLfjHZEXy9wI0
+Auth succeeded. tradeId=Roj17l2lLfjHZEXy9wI0, scenario=NORMAL
+Result looked up. tradeId=Roj17l2lLfjHZEXy9wI0, scenario=NORMAL
 ```
 
 ## 트러블슈팅
 
-### Mock Server에 접속되지 않음
+### Keycloak 에서 "결과를 확인하지 못했습니다"
+
+Keycloak 로그의 `Inicis result verification failed. reason=...` 를 확인합니다.
+
+- `Lookup request failed`: Keycloak 서버가 `lookup-base-url` 에 접근하지 못함. 컨테이너에서 `host.docker.internal` 이 해석되는지 확인
+- `Inicis lookup URL is not allowed`: IdP 의 Allowed Lookup Hosts 에 `lookup-base-url` 의 호스트와 포트가 없음
+- `Lookup integrity value does not match`: 시나리오 선택이 "mac 불일치"이거나 MID, API Key, SEED 설정이 Keycloak 과 다름
+
+### 인증 요청에서 오류 화면
+
+화면에 표시된 코드를 위 오류 코드 표와 대조합니다. 9302 는 IdP 의 API Key 가 `merchants` 의 `api-key` 와 다른 경우, 9005 는 Keycloak 호스트가 `registered-domains` 에 없는 경우입니다.
+
+### 포트 사용 확인
 
 ```bash
-# 포트 사용 확인
-netstat -an | grep 9090
-
-# 방화벽 확인 (필요시)
-sudo ufw allow 9090
+lsof -iTCP:9091 -sTCP:LISTEN -n -P
 ```
-
-### Keycloak에서 콜백 오류
-
-1. Keycloak의 Redirect URI가 정확한지 확인
-2. Mock Server 로그에서 콜백 URL 확인
-3. 네트워크 연결 확인 (localhost vs 실제 IP)
-
-### CI 값이 매번 다름
-
-- 정상 동작입니다
-- 실제 환경에서도 동일한 사용자는 항상 같은 CI를 받지만, Mock Server는 매번 새로운 CI를 생성합니다
-- 테스트 시 같은 CI를 원한다면 코드 수정 필요
 
 ## 프로젝트 구조
 
@@ -254,28 +207,17 @@ inicis-mock-server/
 ├── pom.xml
 ├── README.md
 └── src/
-    └── main/
-        ├── java/
-        │   └── com/
-        │       └── example/
-        │           └── inicis/
-        │               └── mock/
-        │                   ├── InicisMockServerApplication.java
-        │                   ├── config/
-        │                   │   └── MockProperties.java
-        │                   ├── controller/
-        │                   │   └── InicisMockController.java
-        │                   ├── dto/
-        │                   │   ├── AuthRequest.java
-        │                   │   └── AuthResponse.java
-        │                   └── service/
-        │                       └── MockAuthService.java
-        └── resources/
-            ├── application.yml
-            └── templates/
-                ├── index.html
-                ├── auth.html
-                └── error.html
+    ├── main/
+    │   ├── java/com/example/inicis/mock/
+    │   │   ├── InicisMockServerApplication.java
+    │   │   ├── config/        MockProperties, MockConfig
+    │   │   ├── controller/    InicisMockController
+    │   │   ├── model/         MockTransaction, MockResultCodes, LookupScenario
+    │   │   └── service/       MockSigner, MockSeedCipher, MockTransactionStore, MockAuthService
+    │   └── resources/
+    │       ├── application.yml
+    │       └── templates/     index.html, auth.html, error.html
+    └── test/                  서명/암호화 벡터 테스트, 전체 흐름 테스트
 ```
 
 ## 개발 환경
@@ -284,6 +226,7 @@ inicis-mock-server/
 - Spring Boot 3.2.0
 - Thymeleaf
 - Lombok
+- BouncyCastle (SEED)
 - Maven
 
 ## 주의사항
@@ -291,10 +234,6 @@ inicis-mock-server/
 - **테스트 전용**: 이 서버는 개발/테스트 환경에서만 사용하세요
 - **실제 인증 없음**: 실제 본인확인은 수행되지 않습니다
 - **보안**: 실제 환경에서는 절대 사용하지 마세요
-
-## 기여
-
-이슈 및 Pull Request 환영합니다!
 
 ## 라이선스
 

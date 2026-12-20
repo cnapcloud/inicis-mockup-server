@@ -14,11 +14,21 @@ spring:
 # Mock Server 설정
 inicis:
   mock:
-    # 테스트용 MID 목록 (실제로는 검증하지 않음)
-    valid-mids:
-      - CIC12345678
-      - CIC_TEST_001
-    # 자동 성공 모드 (false면 수동으로 성공/실패 선택 가능)
+    # 가맹점 목록. 요청의 authHash 검증에 apiKey 를 쓴다
+    merchants:
+      - mid: CIC12345678
+        api-key: mock-api-key
+    # successUrl/failUrl 호스트가 이 목록에 있어야 한다
+    registered-domains:
+      - localhost
+    # 결과 필드 SEED 암호화 키/IV (각 16바이트). Keycloak IdP 설정의 seedKey, seedIv 와 같아야 한다
+    seed-key: mockseedkey00001
+    seed-iv: mockseediv000001
+    # 인증 완료 후 결과를 조회할 수 있는 시간(초)
+    result-ttl-seconds: 300
+    # 결과 조회 URL(authReqUrl)의 기준 주소. Keycloak 서버(컨테이너)가 접근할 수 있는 주소
+    lookup-base-url: ${MOCK_LOOKUP_BASE_URL:http://host.docker.internal:9091}
+    # 자동 성공 모드 (false면 인증 화면에서 성공/실패 선택)
     auto-success: false
     # 인증 지연 시간 (밀리초)
     auth-delay-ms: 2000
