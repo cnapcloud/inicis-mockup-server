@@ -78,7 +78,7 @@ Identity Providers 에서 `KG INICIS` provider 를 추가하고 아래 값을 �
 | SEED IV | `mockseediv000001` |
 | Authentication Request URL | `http://localhost:9091/ui/request` |
 | Allowed Lookup Hosts | `host.docker.internal:9091` |
-| Allow Phone Fallback | CI 가 아직 없는 기존 회원을 첫 연동할 때만 `true` |
+| Allow Phone Fallback | `true` (기본값, 최초 연동을 휴대폰 번호로 찾음) |
 
 ## API 엔드포인트
 
